@@ -1,0 +1,106 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>TaskFlow — Daily Task Manager</title>
+  <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+</head>
+<body>
+<div class="app-shell">
+  <aside class="sidebar">
+    <a class="brand" href="{{ url_for('home') }}"><span class="brand-mark">✓</span><span>TaskFlow</span></a>
+    <div class="side-label">WORKSPACE</div>
+    <a class="nav-link active" href="{{ url_for('home') }}">▦ <span>My dashboard</span></a>
+    <div class="sidebar-note">
+      <div class="note-icon">✦</div>
+      <strong>Small steps add up.</strong>
+      <p>Plan your day, focus on what matters, and celebrate every completed task.</p>
+    </div>
+    <div class="side-footer">DAILY TASK MANAGER<br><span>Stay focused. Keep growing.</span></div>
+  </aside>
+
+  <main class="main-content">
+    <header class="topbar">
+      <div><div class="eyebrow">YOUR PERSONAL WORKSPACE</div><h1>Good day. Let's get things done.</h1><p class="muted">A little progress each day adds up to big results.</p></div>
+      <div class="today-chip">◷ <span>{{ today }}</span></div>
+    </header>
+
+    {% with messages = get_flashed_messages(with_categories=true) %}
+      {% if messages %}<div class="flash-wrap">{% for category, message in messages %}<div class="flash {{ category }}">{{ message }}</div>{% endfor %}</div>{% endif %}
+    {% endwith %}
+
+    <section class="stats-grid">
+      <article class="stat-card"><div class="stat-top"><span>Total tasks</span><span class="stat-icon purple">▤</span></div><strong>{{ total }}</strong><small>All your tasks</small></article>
+      <article class="stat-card"><div class="stat-top"><span>Completed</span><span class="stat-icon green">✓</span></div><strong>{{ completed }}</strong><small>Nicely done</small></article>
+      <article class="stat-card"><div class="stat-top"><span>Pending</span><span class="stat-icon orange">◷</span></div><strong>{{ pending }}</strong><small>Still to do</small></article>
+      <article class="stat-card"><div class="stat-top"><span>Overdue</span><span class="stat-icon red">!</span></div><strong>{{ overdue }}</strong><small>Past due date</small></article>
+    </section>
+
+    <section class="activity-card">
+      <div class="section-heading"><div><div class="eyebrow">CONSISTENCY TRACKER</div><h2>Your activity</h2><p class="muted">Every green square represents a day you completed a task.</p></div><div class="streak-pill">🔥 {{ streak }} day streak</div></div>
+      <div class="activity-summary"><strong>{{ completed_activity }} <span>tasks completed</span></strong><strong>{{ active_days }} <span>active days</span></strong></div>
+      <div class="activity-scroll"><div class="activity-grid">
+        <div class="weekdays"><span>Mon</span><span>Wed</span><span>Fri</span></div>
+        <div class="weeks">{% for week in activity_weeks %}<div class="week">{% for day in week %}<span class="dot level-{{ day.level }}" title="{{ day.date }} · {{ day.count }} completed"></span>{% endfor %}</div>{% endfor %}</div>
+      </div></div>
+      <div class="legend"><span>Less</span><i class="level-0"></i><i class="level-1"></i><i class="level-2"></i><i class="level-3"></i><i class="level-4"></i><span>More</span></div>
+    </section>
+
+    <section class="task-section">
+      <div class="section-heading task-heading"><div><div class="eyebrow">MAKE TODAY COUNT</div><h2>My tasks</h2><p class="muted">{{ pending }} tasks waiting for you</p></div><button class="primary-btn" type="button" onclick="document.getElementById('task-title').focus()">＋ Add a task</button></div>
+      {% if due_today or overdue %}<div class="reminder-banner">🔔 <div><strong>Reminder</strong><p>{% if overdue %}You have {{ overdue }} overdue task(s). {% endif %}{% if due_today %}{{ due_today }} task(s) are due today.{% endif %}</p></div></div>{% endif %}
+      <form class="add-form" action="{{ url_for('add_task') }}" method="POST">
+        <div class="form-main"><input id="task-title" name="title" placeholder="What do you need to get done?" required maxlength="160"><input name="description" placeholder="Add a note (optional)" maxlength="300"></div>
+        <div class="form-controls"><label>Due date<input type="date" name="due_date" min="2000-01-01"></label><label>Priority<select name="priority"><option>Medium</option><option>High</option><option>Low</option></select></label><button class="primary-btn" type="submit">Add task</button></div>
+      </form>
+
+      <form class="filter-bar" method="GET" action="{{ url_for('home') }}">
+        <input name="q" value="{{ search }}" placeholder="Search tasks...">
+        <select name="status"><option value="all" {% if status=='all' %}selected{% endif %}>All tasks</option><option value="pending" {% if status=='pending' %}selected{% endif %}>Pending</option><option value="completed" {% if status=='completed' %}selected{% endif %}>Completed</option></select>
+        <select name="priority"><option value="all" {% if priority_filter=='all' %}selected{% endif %}>All priorities</option>{% for p in ['High','Medium','Low'] %}<option value="{{ p }}" {% if priority_filter==p %}selected{% endif %}>{{ p }} priority</option>{% endfor %}</select>
+        <button class="secondary-btn" type="submit">Filter</button><a class="clear-link" href="{{ url_for('home') }}">Clear</a>
+      </form>
+
+      <div class="task-list">
+        {% for task in tasks %}
+        <article class="task-card {% if task.completed %}is-complete{% endif %}">
+          <form action="{{ url_for('complete_task', task_id=task.id) }}" method="POST"><button class="check-btn" title="Mark complete" aria-label="Toggle completion">{% if task.completed %}✓{% endif %}</button></form>
+          <div class="task-info"><h3>{{ task.title }}</h3>{% if task.description %}<p>{{ task.description }}</p>{% endif %}<div class="task-meta"><span class="priority {{ task.priority|lower }}">{{ task.priority }}</span>{% if task.due_date %}<span class="{% if not task.completed and task.due_date < today %}overdue-text{% endif %}">▣ {{ task.due_date }}{% if not task.completed and task.due_date < today %} · overdue{% endif %}</span>{% endif %}{% if task.completed %}<span class="done-text">Completed</span>{% endif %}</div></div>
+          <div class="task-actions">
+            <button class="icon-btn" type="button" title="Edit task" onclick="openEdit({{ task.id }}, {{ task.title|tojson }}, {{ task.description|tojson }}, {{ task.due_date|tojson }}, {{ task.priority|tojson }})">✎</button>
+            <form action="{{ url_for('delete_task', task_id=task.id) }}" method="POST" onsubmit="return confirm('Delete this task?')"><button class="icon-btn delete-btn" title="Delete task">×</button></form>
+          </div>
+        </article>
+        {% else %}
+        <div class="empty-state"><div>✧</div><h3>No tasks found</h3><p>Add a task above or change your filters.</p></div>
+        {% endfor %}
+      </div>
+    </section>
+    <footer class="page-footer">Made for your daily progress <span>✦</span></footer>
+  </main>
+</div>
+
+<dialog id="edit-dialog" class="edit-dialog">
+  <form id="edit-form" method="POST">
+    <div class="dialog-head"><h2>Edit task</h2><button type="button" class="icon-btn" onclick="document.getElementById('edit-dialog').close()">×</button></div>
+    <label>Task name<input id="edit-title" name="title" required maxlength="160"></label>
+    <label>Note<input id="edit-description" name="description" maxlength="300"></label>
+    <label>Due date<input id="edit-date" type="date" name="due_date"></label>
+    <label>Priority<select id="edit-priority" name="priority"><option>Low</option><option>Medium</option><option>High</option></select></label>
+    <button class="primary-btn full-btn" type="submit">Save changes</button>
+  </form>
+</dialog>
+<script>
+function openEdit(id, title, description, dueDate, priority) {
+  const dialog = document.getElementById('edit-dialog');
+  document.getElementById('edit-form').action = `/edit/${id}`;
+  document.getElementById('edit-title').value = title;
+  document.getElementById('edit-description').value = description;
+  document.getElementById('edit-date').value = dueDate;
+  document.getElementById('edit-priority').value = priority;
+  dialog.showModal();
+}
+</script>
+</body>
+</html>
